@@ -339,16 +339,77 @@ This model enables distributed, multi-service problem-solving — coordinated by
 
 ---
 
+## Agent Integration (Phase 3)
+
+Phase 3 adds an autonomous UACP agent and sample services that demonstrate the full discover → verify → dispatch workflow.
+
+### Sample Services
+
+| Service | Port | Skills | Directory |
+|---|---|---|---|
+| Weather | 8001 | `forecast`, `temperature_lookup` | `samples/weather_service.py` |
+| Math | 8002 | `calculate`, `convert_units` | `samples/math_service.py` |
+
+### UACP Agent
+
+The agent (`agent/agent.py`) accepts natural-language goals and autonomously:
+
+1. Parses the goal into required skills
+2. Queries the UACP registry to discover matching services
+3. Verifies each service's identity
+4. Dispatches tasks and collects results
+
+**Run the full demo:**
+```bash
+cd agent
+pip install -r requirements.txt
+python run_demo.py
+```
+
+This starts all services, registers them, and runs the agent against sample goals:
+
+```
+✓ "What is the weather forecast in Tokyo"
+    → {'city': 'Tokyo', 'forecast': 'clear', 'temperature': '22°C'}
+✓ "Calculate 42 * 17"
+    → {'operation': '*', 'a': 42.0, 'b': 17.0, 'result': 714.0}
+✓ "Convert 100 celsius to fahrenheit"
+    → {'value': 100.0, 'from': 'celsius', 'to': 'fahrenheit', 'result': 212.0}
+```
+
+**Interactive mode:**
+```bash
+# Start services first (in separate terminals)
+cd server && uvicorn main:app --port 8000 --reload
+cd samples && uvicorn weather_service:app --port 8001 --reload
+cd samples && uvicorn math_service:app --port 8002 --reload
+
+# Register services, then run the agent interactively
+cd agent && python agent.py
+```
+
+### UACP Client Library
+
+`agent/uacp_client.py` provides reusable async Python clients:
+
+- `UACPClient(endpoint)` — talk to any UACP node (meta, task, verify)
+- `RegistryClient(endpoint)` — talk to a registry (register, find, list, verify)
+
+---
+
 ## Current Status
 
-UACP has completed **Phase 1** (Protocol Draft) and **Phase 2** (Reference Registry Implementation).
+UACP has completed **Phase 1** (Protocol Draft), **Phase 2** (Reference Registry), and **Phase 3** (Agent Integration).
 
 This repository includes:
 
 - Protocol specification and JSON schemas (`spec/`)
-- Reference UACP node (`server/`) — implements all mandatory endpoints plus embedded discovery
-- Standalone registry service (`registry/`) — dedicated Layer 3 Discovery + Layer 5 registry-backed verification
-- Auto-registration: nodes register with both their embedded registry and an optional external registry on startup
+- Reference UACP node (`server/`) — all mandatory endpoints + embedded discovery
+- Standalone registry service (`registry/`) — network-scale discovery + verification
+- Sample services (`samples/`) — weather and math UACP nodes
+- Autonomous agent (`agent/`) — discovers, verifies, and dispatches tasks via UACP
+- UACP client library (`agent/uacp_client.py`) — reusable async Python client
+- Full documentation (`docs/`) — whitepaper, specification, architecture
 
 ---
 
@@ -358,7 +419,7 @@ This repository includes:
 |---|---|
 | **Phase 1** | Protocol Draft — ✅ Complete |
 | **Phase 2** | Reference Registry Implementation — ✅ Complete |
-| **Phase 3** | Sample Agent Integration |
+| **Phase 3** | Sample Agent Integration — ✅ Complete |
 | **Phase 4** | Multi-Agent Collaboration Demo |
 | **Phase 5** | Security and Trust Framework |
 | **Phase 6** | Decentralized Discovery Network |
