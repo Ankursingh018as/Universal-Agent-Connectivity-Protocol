@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uacp.dev/spec/task.schema.json",
+  "title": "UACP Task",
+  "description": "Schema for the /uacp/task endpoint — both request and response.",
+  "$defs": {
+    "TaskRequest": {
+      "title": "TaskRequest",
+      "description": "Payload sent by an agent to request execution of a task.",
+      "type": "object",
+      "required": ["task", "input"],
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "The skill/task name to execute. Must match a declared skill in the service's capability.",
+          "pattern": "^[a-z0-9_]+$",
+          "examples": ["forecast", "echo", "ping"]
+        },
+        "input": {
+          "type": "object",
+          "description": "Arbitrary key-value input parameters for the task.",
+          "examples": [{"city": "Tokyo"}, {"msg": "hello"}]
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskResponse": {
+      "title": "TaskResponse",
+      "description": "Response returned after task execution.",
+      "type": "object",
+      "required": ["status", "result"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["success", "error", "pending"],
+          "description": "Execution outcome."
+        },
+        "result": {
+          "type": "object",
+          "description": "Task output. Empty object if status is error."
+        },
+        "error": {
+          "type": ["string", "null"],
+          "description": "Human-readable error message. Present only when status is 'error'."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

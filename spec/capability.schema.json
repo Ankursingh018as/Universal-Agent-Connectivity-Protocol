@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uacp.dev/spec/capability.schema.json",
+  "title": "UACP Capability",
+  "description": "Schema for the /.uacp/meta endpoint response. Describes a service's identity and declared capabilities.",
+  "type": "object",
+  "required": ["id", "skills", "version", "protocol"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique UACP identity URI for this service.",
+      "pattern": "^uacp:\\/\\/[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$",
+      "examples": ["uacp://weather.service.001", "uacp://jarvis.agent.local"]
+    },
+    "skills": {
+      "type": "array",
+      "description": "List of capability identifiers this service can execute.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "examples": [["weather_data", "forecast", "temperature_lookup"]]
+    },
+    "version": {
+      "type": "string",
+      "description": "Protocol version implemented by this service.",
+      "examples": ["1.0"]
+    },
+    "protocol": {
+      "type": "string",
+      "const": "uacp",
+      "description": "Must always be 'uacp'."
+    }
+  },
+  "additionalProperties": false
+}
