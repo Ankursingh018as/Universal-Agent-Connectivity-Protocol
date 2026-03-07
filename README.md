@@ -308,14 +308,14 @@ Contributions are welcome from developers and researchers working in:
 
 ## Author
 
-**ASR**
+**Ankur SIngh**
 Concept proposed: March 2026
 
 ---
 
 ## License
 
-Copyright 2026 ASR
+Copyright 2026 Ankur Singh
 
 Licensed under the **Apache License, Version 2.0**. You may not use this project except in compliance with the License.
 
