@@ -96,8 +96,8 @@ CONVERSIONS = {
 
 def handle_convert_units(input: dict[str, Any]) -> tuple[str, dict[str, Any], str | None]:
     value = input.get("value")
-    from_unit = input.get("from", "").strip().lower()
-    to_unit = input.get("to", "").strip().lower()
+    from_unit = (input.get("from") or input.get("from_unit") or "").strip().lower()
+    to_unit = (input.get("to") or input.get("to_unit") or "").strip().lower()
     if value is None:
         return "error", {}, "Missing required parameter: 'value'"
     if not from_unit or not to_unit:

@@ -82,52 +82,155 @@ PROVIDERS = {
 # UACP → LLM tool conversion
 # ---------------------------------------------------------------------------
 
-SKILL_DESCRIPTIONS = {
-    "echo": "Echo back the input message. Parameters: {message: string}",
-    "ping": "Ping the service. Parameters: none",
-    "info": "Get service info. Parameters: none",
-    "forecast": "Get weather forecast for a city. Parameters: {city: string}",
-    "temperature_lookup": "Get current temperature for a city. Parameters: {city: string}",
-    "calculate": "Calculate a math expression. Parameters: {operation: '+'/'-'/'*'/'/'/'**'/'sqrt', a: number, b: number (optional for sqrt)}",
-    "convert_units": "Convert between units. Parameters: {value: number, from_unit: string, to_unit: string}. Supported: celsius/fahrenheit, km/miles, kg/lbs, meters/feet",
-    "fetch_page": "Fetch a webpage and return HTML. Parameters: {url: string, max_length?: number}",
-    "extract_text": "Extract clean text from a webpage. Parameters: {url: string, max_length?: number}",
-    "extract_links": "Extract all links from a webpage. Parameters: {url: string, filter?: string, limit?: number}",
-    "search_web": "Search the web. Parameters: {query: string, limit?: number}",
-    "fill_form": "Submit form data to a URL. Parameters: {url: string, data: object, content_type?: 'form'|'json'}",
-    "check_status": "Check if a website is up. Parameters: {url: string}",
-    "get_post": "Get a blog post by ID. Parameters: {id: string}",
-    "list_posts": "List all blog posts. Parameters: none",
-    "get_user": "Get a user by ID. Parameters: {id: string}",
-    "list_users": "List all users. Parameters: none",
-    "get_comments": "Get comments for a post. Parameters: {postId: string}",
-    "github_user": "Get GitHub user profile. Parameters: {username: string}",
-    "github_repos": "List GitHub user repos. Parameters: {username: string}",
+# Skill → tool schema definitions
+# Each entry maps a skill name to its OpenAI function schema properties.
+SKILL_SCHEMAS: dict[str, dict[str, Any]] = {
+    "echo": {
+        "description": "Echo back the input message",
+        "properties": {"message": {"type": "string", "description": "Message to echo"}},
+        "required": ["message"],
+    },
+    "ping": {
+        "description": "Ping the service and get a pong response",
+        "properties": {},
+        "required": [],
+    },
+    "info": {
+        "description": "Get service information",
+        "properties": {},
+        "required": [],
+    },
+    "forecast": {
+        "description": "Get weather forecast for a city",
+        "properties": {"city": {"type": "string", "description": "City name (e.g. Tokyo, London, Paris)"}},
+        "required": ["city"],
+    },
+    "temperature_lookup": {
+        "description": "Get current temperature for a city",
+        "properties": {"city": {"type": "string", "description": "City name"}},
+        "required": ["city"],
+    },
+    "calculate": {
+        "description": "Perform a math calculation",
+        "properties": {
+            "operation": {"type": "string", "description": "Math operation: +, -, *, /, **, sqrt"},
+            "a": {"type": "number", "description": "First operand"},
+            "b": {"type": "number", "description": "Second operand (not needed for sqrt)"},
+        },
+        "required": ["operation", "a"],
+    },
+    "convert_units": {
+        "description": "Convert between units. Supported: celsius/fahrenheit, km/miles, kg/lbs, meters/feet",
+        "properties": {
+            "value": {"type": "number", "description": "Value to convert"},
+            "from_unit": {"type": "string", "description": "Source unit"},
+            "to_unit": {"type": "string", "description": "Target unit"},
+        },
+        "required": ["value", "from_unit", "to_unit"],
+    },
+    "fetch_page": {
+        "description": "Fetch a webpage and return its HTML content",
+        "properties": {
+            "url": {"type": "string", "description": "URL of the webpage to fetch"},
+            "max_length": {"type": "integer", "description": "Maximum content length (default 50000)"},
+        },
+        "required": ["url"],
+    },
+    "extract_text": {
+        "description": "Extract clean text from a webpage (strips HTML)",
+        "properties": {
+            "url": {"type": "string", "description": "URL of the webpage"},
+            "max_length": {"type": "integer", "description": "Maximum text length (default 10000)"},
+        },
+        "required": ["url"],
+    },
+    "extract_links": {
+        "description": "Extract all links from a webpage",
+        "properties": {
+            "url": {"type": "string", "description": "URL of the webpage"},
+            "filter": {"type": "string", "description": "Regex filter for URLs"},
+            "limit": {"type": "integer", "description": "Max number of links to return"},
+        },
+        "required": ["url"],
+    },
+    "search_web": {
+        "description": "Search the web using DuckDuckGo",
+        "properties": {
+            "query": {"type": "string", "description": "Search query"},
+            "limit": {"type": "integer", "description": "Max results (default 10)"},
+        },
+        "required": ["query"],
+    },
+    "fill_form": {
+        "description": "Submit form data (POST) to a URL",
+        "properties": {
+            "url": {"type": "string", "description": "URL to submit to"},
+            "data": {"type": "object", "description": "Form data to submit"},
+            "content_type": {"type": "string", "description": "'form' or 'json' (default: form)"},
+        },
+        "required": ["url", "data"],
+    },
+    "check_status": {
+        "description": "Check if a website is up and return its status code",
+        "properties": {"url": {"type": "string", "description": "URL to check"}},
+        "required": ["url"],
+    },
+    "get_post": {
+        "description": "Get a blog post by ID",
+        "properties": {"id": {"type": "string", "description": "Post ID"}},
+        "required": ["id"],
+    },
+    "list_posts": {
+        "description": "List all blog posts",
+        "properties": {},
+        "required": [],
+    },
+    "get_user": {
+        "description": "Get a user by ID",
+        "properties": {"id": {"type": "string", "description": "User ID"}},
+        "required": ["id"],
+    },
+    "list_users": {
+        "description": "List all users",
+        "properties": {},
+        "required": [],
+    },
+    "get_comments": {
+        "description": "Get comments for a post",
+        "properties": {"postId": {"type": "string", "description": "Post ID"}},
+        "required": ["postId"],
+    },
+    "github_user": {
+        "description": "Get GitHub user profile",
+        "properties": {"username": {"type": "string", "description": "GitHub username"}},
+        "required": ["username"],
+    },
+    "github_repos": {
+        "description": "List GitHub user repositories",
+        "properties": {"username": {"type": "string", "description": "GitHub username"}},
+        "required": ["username"],
+    },
 }
 
 
 def skill_to_tool(skill: str, providers: list[dict]) -> dict[str, Any]:
     """Convert a UACP skill into an OpenAI-compatible tool definition."""
-    description = SKILL_DESCRIPTIONS.get(
-        skill,
-        f"UACP skill '{skill}'. Send a JSON object with the required parameters.",
-    )
+    schema = SKILL_SCHEMAS.get(skill, {
+        "description": f"UACP skill '{skill}'",
+        "properties": {},
+        "required": [],
+    })
     provider_ids = [p["id"] for p in providers]
 
     return {
         "type": "function",
         "function": {
             "name": f"uacp_{skill}",
-            "description": f"{description} (UACP providers: {', '.join(provider_ids)})",
+            "description": f"{schema['description']} (via UACP — providers: {', '.join(provider_ids)})",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "params": {
-                        "type": "object",
-                        "description": "Parameters to pass to the UACP skill.",
-                    },
-                },
-                "required": ["params"],
+                "properties": schema.get("properties", {}),
+                "required": schema.get("required", []),
             },
         },
     }
@@ -166,7 +269,8 @@ async def execute_uacp_tool(
         return json.dumps({"error": f"Unknown tool: {tool_name}"})
 
     skill = tool_name[len("uacp_"):]
-    params = arguments.get("params", {})
+    # LLM sends parameters directly (no wrapper)
+    params = arguments
 
     # Find a provider
     providers = skill_map.get(skill, [])
@@ -174,13 +278,13 @@ async def execute_uacp_tool(
         return json.dumps({"error": f"No UACP service found for skill '{skill}'"})
 
     endpoint = providers[0]["endpoint"]
-    client = UACPClient(endpoint, timeout=30.0)
+    client = UACPClient(endpoint, timeout=45.0)
 
     try:
         result = await client.task(skill, params)
         return json.dumps(result, indent=2)
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": f"Service call failed: {type(e).__name__}: {e}"})
 
 
 # ---------------------------------------------------------------------------
