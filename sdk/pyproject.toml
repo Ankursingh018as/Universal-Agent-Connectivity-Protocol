@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "uacp"
+version = "0.4.0"
+description = "Universal Agent Connectivity Protocol — Python SDK"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [
+    {name = "UACP Contributors"},
+]
+keywords = ["uacp", "agent", "protocol", "mcp", "langchain", "openai", "tools"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+    "httpx>=0.25.0",
+]
+
+[project.optional-dependencies]
+langchain = ["langchain-core>=0.1.0"]
+llm = ["httpx>=0.25.0"]
+all = ["langchain-core>=0.1.0"]
+
+[project.urls]
+Homepage = "https://github.com/Ankursingh018as/Universal-Agent-Connectivity-Protocol"
+Repository = "https://github.com/Ankursingh018as/Universal-Agent-Connectivity-Protocol"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["uacp*"]

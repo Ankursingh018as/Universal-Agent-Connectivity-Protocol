@@ -128,6 +128,59 @@ SKILL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
         "required": ["value", "from_unit", "to_unit"],
     },
+    # -- Travel (Phase 4) --
+    "hotel_search": {
+        "description": "Search for hotels in a city. Returns name, rating, price, area.",
+        "properties": {
+            "city": {"type": "string", "description": "City name (e.g. Tokyo, London, Paris)"},
+            "max_price": {"type": "number", "description": "Maximum price per night in USD (optional)"},
+            "min_rating": {"type": "number", "description": "Minimum rating 0-5 (optional)"},
+        },
+        "required": ["city"],
+    },
+    "flight_search": {
+        "description": "Search for flights to a destination. Returns airline, times, prices.",
+        "properties": {
+            "destination": {"type": "string", "description": "Destination city"},
+            "max_price": {"type": "number", "description": "Maximum ticket price in USD (optional)"},
+            "class": {"type": "string", "description": "Flight class: Economy or Business (optional)"},
+        },
+        "required": ["destination"],
+    },
+    # -- Currency (Phase 4) --
+    "currency_convert": {
+        "description": "Convert an amount between currencies (e.g. USD to JPY, EUR to INR)",
+        "properties": {
+            "amount": {"type": "number", "description": "Amount to convert"},
+            "from_currency": {"type": "string", "description": "Source currency code (e.g. USD, EUR, JPY)"},
+            "to_currency": {"type": "string", "description": "Target currency code"},
+        },
+        "required": ["amount", "from_currency", "to_currency"],
+    },
+    "exchange_rate": {
+        "description": "Get current exchange rates for a base currency",
+        "properties": {
+            "base": {"type": "string", "description": "Base currency code (default: USD)"},
+        },
+        "required": [],
+    },
+    # -- Places (Phase 4) --
+    "attractions": {
+        "description": "Get top attractions and things to do in a city",
+        "properties": {
+            "city": {"type": "string", "description": "City name"},
+            "category": {"type": "string", "description": "Filter by category: Cultural, Landmark, Food, Shopping, Nature, Art, Museum, Historical (optional)"},
+        },
+        "required": ["city"],
+    },
+    "local_tips": {
+        "description": "Get local travel tips for a city — transport, food, etiquette, budget, best season",
+        "properties": {
+            "city": {"type": "string", "description": "City name"},
+        },
+        "required": ["city"],
+    },
+    # -- Web --
     "fetch_page": {
         "description": "Fetch a webpage and return its HTML content",
         "properties": {
@@ -294,11 +347,15 @@ async def execute_uacp_tool(
 SYSTEM_PROMPT = """You are a helpful AI assistant connected to the UACP (Universal Agent Connectivity Protocol) network.
 You have access to various tools that let you:
 - Check weather and temperatures for cities
-- Do math calculations and unit conversions  
+- Do math calculations and unit conversions
+- Search for hotels and flights
+- Convert currencies and check exchange rates
+- Get tourist attractions and local travel tips
 - Search the web and extract content from websites
 - Interact with REST APIs
 
 When the user asks something, use the available tools to get real data. Always use tools when relevant rather than making up information.
+When planning a trip, use multiple tools to gather weather, hotels, attractions, currency, and tips.
 After getting tool results, provide a clear, natural-language answer to the user."""
 
 

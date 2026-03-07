@@ -538,18 +538,130 @@ This starts the registry, REST adapter, web service, and MCP bridge, then tests 
 
 ## Current Status
 
-UACP has completed **Phase 1** (Protocol Draft), **Phase 2** (Reference Registry), **Phase 3** (Agent Integration), and **Integration Bridges**.
+UACP has completed **Phase 1** (Protocol Draft), **Phase 2** (Reference Registry), **Phase 3** (Agent Integration), **Integration Bridges**, and **Phase 4** (Universal Adapter Layer).
 
 This repository includes:
 
 - Protocol specification and JSON schemas (`spec/`)
 - Reference UACP node (`server/`) — all mandatory endpoints + embedded discovery
 - Standalone registry service (`registry/`) — network-scale discovery + verification
-- Sample services (`samples/`) — weather and math UACP nodes
+- Sample services (`samples/`) — weather, math, travel, currency, and places UACP nodes
 - Autonomous agent (`agent/`) — discovers, verifies, and dispatches tasks via UACP
 - UACP client library (`agent/uacp_client.py`) — reusable async Python client
+- **Python SDK** (`sdk/`) — `pip install uacp` with UACPClient, Agent, OpenAI tools, and LangChain integration
 - Integration bridges (`bridges/`) — MCP bridge, REST adapter, website interaction
-- Full documentation (`docs/`) — whitepaper, specification, architecture
+- **Killer demo** (`demos/`) — "Plan a Trip to Tokyo" using 6 services and 15+ skills
+- Full documentation (`docs/`) — whitepaper, specification, architecture, phase 4 plan
+
+---
+
+## Phase 4 — Universal Adapter Layer
+
+Phase 4 transforms UACP into the **"Internet layer for AI agents"** — a universal adapter that bridges MCP, OpenAI Tools, LangChain, and any future agent framework.
+
+### New Services
+
+| Service | Port | Skills | File |
+|---|---|---|---|
+| Travel | 8003 | `hotel_search`, `flight_search` | `samples/travel_service.py` |
+| Currency | 8004 | `currency_convert`, `exchange_rate` | `samples/currency_service.py` |
+| Places | 8005 | `attractions`, `local_tips` | `samples/places_service.py` |
+
+### Python SDK (`pip install uacp`)
+
+```bash
+# Install the SDK
+pip install -e sdk/               # Core
+pip install -e "sdk/[langchain]"  # With LangChain support
+pip install -e "sdk/[all]"        # Everything
+```
+
+**Usage:**
+```python
+from uacp import UACPClient, RegistryClient, Agent
+
+# Talk to a single UACP node
+client = UACPClient("http://localhost:8001")
+weather = await client.task("forecast", {"city": "Tokyo"})
+
+# Discover services from registry
+registry = RegistryClient("http://localhost:8000")
+nodes = await registry.list_nodes()
+
+# LLM Agent with auto-discovery
+agent = Agent(registry="http://localhost:8000", provider="groq")
+answer = await agent.run("Plan a trip to Tokyo")
+```
+
+### OpenAI Tools Integration
+
+```python
+from uacp.tools import discover_tools
+
+# Auto-discover UACP skills as OpenAI function tools
+tools, skill_map = await discover_tools("http://localhost:8000")
+# tools → list of OpenAI-format tool definitions, ready for ChatGPT/Groq/etc.
+```
+
+### LangChain Integration
+
+```python
+from uacp.langchain import load_tools
+
+# Load all UACP skills as LangChain tools
+tools = await load_tools(registry_url="http://localhost:8000")
+# tools → list of LangChain BaseTool instances
+
+# Use with any LangChain agent
+from langchain.agents import AgentExecutor, create_openai_tools_agent
+agent = create_openai_tools_agent(llm, tools, prompt)
+```
+
+### Killer Demo — "Plan a Trip to Tokyo"
+
+The killer demo showcases UACP's power: a single LLM agent auto-discovers 15+ skills from 6 independent services and orchestrates them to build a comprehensive travel plan.
+
+```bash
+set GROQ_API_KEY=gsk_your_key_here
+python demos/trip_planner.py --provider groq
+```
+
+**What happens:**
+1. 6 UACP services start (weather, math, travel, currency, places + registry)
+2. Agent discovers 15+ skills from the registry
+3. LLM orchestrates: weather → hotels → flights → attractions → currency → tips
+4. Returns a complete, organized Tokyo travel plan
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────┐
+│                   Applications                       │
+│  ┌──────────┐  ┌──────────┐  ┌───────────────────┐  │
+│  │ LangChain│  │  OpenAI  │  │  MCP Client       │  │
+│  │  Agent   │  │  Tools   │  │  (Claude/VSCode)  │  │
+│  └────┬─────┘  └────┬─────┘  └─────────┬─────────┘  │
+│       │              │                  │            │
+│  ┌────▼─────┐  ┌────▼─────┐  ┌─────────▼─────────┐  │
+│  │  UACP    │  │  UACP    │  │   UACP MCP Bridge │  │
+│  │ LangChain│  │  Tools   │  │                    │  │
+│  │  Loader  │  │ Converter│  │                    │  │
+│  └────┬─────┘  └────┬─────┘  └─────────┬─────────┘  │
+│       └──────────────┼──────────────────┘            │
+│              ┌───────▼───────┐                       │
+│              │  UACP Python  │                       │
+│              │     SDK       │                       │
+│              └───────┬───────┘                       │
+│              ┌───────▼───────┐                       │
+│              │ UACP Registry │                       │
+│              └───────┬───────┘                       │
+│     ┌────────┬───────┼───────┬────────┐              │
+│  ┌──▼──┐ ┌──▼──┐ ┌──▼──┐ ┌──▼──┐ ┌──▼──┐           │
+│  │Weath│ │Math │ │Trav │ │Curr │ │Plac │           │
+│  │ er  │ │     │ │ el  │ │ency │ │ es  │           │
+│  └─────┘ └─────┘ └─────┘ └─────┘ └─────┘           │
+└─────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -561,7 +673,7 @@ This repository includes:
 | **Phase 2** | Reference Registry Implementation — ✅ Complete |
 | **Phase 3** | Sample Agent Integration — ✅ Complete |
 | **Bridges** | Integration Adapters (MCP, REST, Web) — ✅ Complete |
-| **Phase 4** | Multi-Agent Collaboration Demo |
+| **Phase 4** | Universal Adapter Layer (SDK + LangChain + Demo) — ✅ Complete |
 | **Phase 5** | Security and Trust Framework |
 | **Phase 6** | Decentralized Discovery Network |
 

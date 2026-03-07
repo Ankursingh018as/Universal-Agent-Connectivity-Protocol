@@ -64,14 +64,39 @@ async def uacp_registry_nodes(registry_url: str) -> list[dict[str, Any]]:
 # MCP tool generation from UACP registry
 # ---------------------------------------------------------------------------
 
+"""
+Typed skill schemas — used to generate proper MCP tool inputSchemas.
+Imported from the SDK when available, otherwise uses a known subset.
+"""
+try:
+    from uacp.tools import SKILL_SCHEMAS as _SDK_SCHEMAS
+except ImportError:
+    _SDK_SCHEMAS = {}
+
+# Fallback schemas for when the SDK is not installed
+_FALLBACK_SCHEMAS: dict[str, dict[str, Any]] = {
+    "forecast": {"description": "Get weather forecast for a city", "properties": {"city": {"type": "string", "description": "City name"}}, "required": ["city"]},
+    "temperature_lookup": {"description": "Get current temperature for a city", "properties": {"city": {"type": "string", "description": "City name"}}, "required": ["city"]},
+    "calculate": {"description": "Perform a math calculation", "properties": {"operation": {"type": "string"}, "a": {"type": "number"}, "b": {"type": "number"}}, "required": ["operation", "a"]},
+    "convert_units": {"description": "Convert between units", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]},
+    "hotel_search": {"description": "Search for hotels in a city", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+    "flight_search": {"description": "Search for flights", "properties": {"destination": {"type": "string"}}, "required": ["destination"]},
+    "currency_convert": {"description": "Convert between currencies", "properties": {"amount": {"type": "number"}, "from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["amount", "from_currency", "to_currency"]},
+    "attractions": {"description": "Get attractions in a city", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+    "local_tips": {"description": "Get local tips for a city", "properties": {"city": {"type": "string"}}, "required": ["city"]},
+}
+
+SKILL_SCHEMAS = _SDK_SCHEMAS or _FALLBACK_SCHEMAS
+
+
 async def discover_tools(registry_url: str) -> list[dict[str, Any]]:
     """
     Query the UACP registry and generate an MCP tool definition for each
     unique skill across all registered nodes.
+    Uses typed schemas for proper parameter definitions.
     """
     nodes = await uacp_registry_nodes(registry_url)
 
-    # Collect unique skills and which nodes provide them
     skill_map: dict[str, list[dict[str, Any]]] = {}
     for node in nodes:
         for skill in node.get("skills", []):
@@ -80,22 +105,28 @@ async def discover_tools(registry_url: str) -> list[dict[str, Any]]:
     tools = []
     for skill, providers in skill_map.items():
         provider_ids = [p["id"] for p in providers]
+        schema = SKILL_SCHEMAS.get(skill, {})
+
+        # Build proper inputSchema from skill schemas
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        description = schema.get(
+            "description",
+            f"UACP skill '{skill}'",
+        )
+
         tools.append({
             "name": f"uacp_{skill}",
             "description": (
-                f"UACP skill '{skill}' — auto-discovered from the UACP registry. "
-                f"Providers: {', '.join(provider_ids)}. "
-                f"Send a JSON object as input parameters."
+                f"{description} "
+                f"(via UACP — providers: {', '.join(provider_ids)})"
             ),
             "inputSchema": {
                 "type": "object",
-                "properties": {
-                    "input": {
-                        "type": "object",
-                        "description": f"Input parameters for the '{skill}' skill.",
-                    },
+                "properties": properties if properties else {
+                    "input": {"type": "object", "description": f"Parameters for '{skill}'"},
                 },
-                "required": ["input"],
+                "required": required if properties else [],
             },
             "_uacp_skill": skill,
             "_uacp_providers": providers,
@@ -109,26 +140,27 @@ async def call_tool(
 ) -> dict[str, Any]:
     """
     Execute an MCP tool call by routing it through UACP.
-    1. Strip 'uacp_' prefix to get the skill name
-    2. Discover a provider from the registry
-    3. Dispatch the task
+    Accepts both flat parameters and wrapped {"input": {...}} format.
     """
     if not tool_name.startswith("uacp_"):
         return {"error": f"Unknown tool: {tool_name}"}
 
     skill = tool_name[len("uacp_"):]
-    input_data = arguments.get("input", {})
+
+    # Accept both flat params and wrapped {"input": {...}}
+    if "input" in arguments and isinstance(arguments["input"], dict) and len(arguments) == 1:
+        input_data = arguments["input"]
+    else:
+        input_data = arguments
 
     # Discover
     matches = await uacp_find(registry_url, skill)
     if not matches:
         return {"error": f"No UACP service found for skill '{skill}'"}
 
-    # Use first provider
     node = matches[0]
     endpoint = node["endpoint"]
 
-    # Dispatch
     result = await uacp_task(endpoint, skill, input_data)
     return result
 
