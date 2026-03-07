@@ -443,6 +443,14 @@ Contributions are welcome from developers and researchers working in:
 - Distributed registry design
 - Agent marketplace concepts
 
+## Citation
+
+If you use the Universal Agent Connectivity Protocol (UACP) in your research, projects, or implementations, please cite the following work:
+
+Singh, Anur (2026).
+**UACP: Universal Agent Connectivity Protocol.Zenodo.
+DOI: https://doi.org/10.5281/zenodo.18897946
+
 ---
 
 ## Author
