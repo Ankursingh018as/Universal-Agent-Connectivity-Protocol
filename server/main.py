@@ -1,11 +1,18 @@
 """
-UACP Phase 1 — Reference Server
-Implements the three mandatory UACP endpoints:
-  GET  /.uacp/meta
-  POST /uacp/task
-  GET  /uacp/verify
+UACP Reference Server — Phase 2
+Implements all mandatory UACP endpoints plus Layer 3 Discovery:
+  GET    /.uacp/meta
+  POST   /uacp/task
+  GET    /uacp/verify
+  POST   /uacp/register
+  DELETE /uacp/register
+  GET    /uacp/find
+  GET    /uacp/registry
+
+Run
+---
+    uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 """
-import sys
 import time
 from datetime import datetime, timezone
 
@@ -16,7 +23,18 @@ from fastapi.responses import JSONResponse
 
 import config
 from handlers.task_handlers import dispatch
-from models import CapabilityResponse, TaskRequest, TaskResponse, VerifyResponse
+from models import (
+    CapabilityResponse,
+    FindResponse,
+    RegisterRequest,
+    RegisterResponse,
+    RegistryListResponse,
+    TaskRequest,
+    TaskResponse,
+    UnregisterResponse,
+    VerifyResponse,
+)
+from registry import registry
 
 # ---------------------------------------------------------------------------
 # App setup
@@ -24,7 +42,7 @@ from models import CapabilityResponse, TaskRequest, TaskResponse, VerifyResponse
 
 app = FastAPI(
     title="UACP Node",
-    description="Universal Agent Connectivity Protocol — Phase 1 reference implementation",
+    description="Universal Agent Connectivity Protocol — Phase 2 reference implementation",
     version=config.SERVICE_VERSION,
 )
 
@@ -89,6 +107,66 @@ def post_task(request: TaskRequest):
     return TaskResponse(status=status, result=result, error=error)
 
 # ---------------------------------------------------------------------------
+# Layer 3 — Discovery  (Phase 2)
+# ---------------------------------------------------------------------------
+
+@app.post("/uacp/register", response_model=RegisterResponse, tags=["discovery"])
+def register_node(request: RegisterRequest):
+    """
+    Register a UACP node in this server's discovery registry.
+    If the node is already registered, its entry is updated.
+    """
+    if not request.id.startswith("uacp://"):
+        return RegisterResponse(
+            registered=False,
+            id=request.id,
+            message="Invalid identity format. Must start with 'uacp://'.",
+        )
+    registry.register(
+        id=request.id,
+        skills=request.skills,
+        version=request.version,
+        endpoint=request.endpoint,
+    )
+    return RegisterResponse(
+        registered=True,
+        id=request.id,
+        message="Node registered successfully.",
+    )
+
+
+@app.delete("/uacp/register", response_model=UnregisterResponse, tags=["discovery"])
+def unregister_node(identity: str = Query(..., description="UACP identity URI to remove")):
+    """
+    Remove a node from the discovery registry.
+    """
+    removed = registry.unregister(identity)
+    return UnregisterResponse(
+        removed=removed,
+        id=identity,
+        message="Node removed." if removed else "Identity not found in registry.",
+    )
+
+
+@app.get("/uacp/find", response_model=FindResponse, tags=["discovery"])
+def find_by_skill(skill: str = Query(..., description="Skill name to search for")):
+    """
+    Discover registered nodes that offer a given skill.
+    """
+    matches = registry.find_by_skill(skill)
+    return FindResponse(skill=skill, matches=matches)
+
+
+@app.get("/uacp/registry", response_model=RegistryListResponse, tags=["discovery"])
+def list_registry():
+    """
+    List every node currently registered in the discovery registry.
+    """
+    nodes = registry.list_all()
+    return RegistryListResponse(count=len(nodes), nodes=nodes)
+
+
+# ---------------------------------------------------------------------------
 # Layer 1+5 — Identity / Trust  →  GET /uacp/verify
 # ---------------------------------------------------------------------------
 
@@ -96,8 +174,7 @@ def post_task(request: TaskRequest):
 def get_verify(identity: str = Query(..., description="UACP identity URI to verify")):
     """
     Verify whether a given UACP identity URI is valid and known to this node.
-    Phase 1: validates format and checks against own identity.
-    Phase 5 will add cryptographic signature verification.
+    Phase 2: validates format, checks own identity, and queries the registry.
     """
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -117,13 +194,64 @@ def get_verify(identity: str = Query(..., description="UACP identity URI to veri
             message="Identity matches this node.",
         )
 
-    # Phase 1: unknown identities are unverified (no registry yet — Phase 2)
+    # Phase 2: check the discovery registry
+    if registry.contains(identity):
+        return VerifyResponse(
+            verified=True,
+            identity=identity,
+            timestamp=timestamp,
+            message="Identity found in discovery registry.",
+        )
+
     return VerifyResponse(
         verified=False,
         identity=identity,
         timestamp=timestamp,
-        message="Identity not recognized by this node. Registry lookup available in Phase 2.",
+        message="Identity not recognized by this node or its registry.",
     )
+
+# ---------------------------------------------------------------------------
+# Lifecycle — register self on startup
+# ---------------------------------------------------------------------------
+
+@app.on_event("startup")
+async def _self_register():
+    """
+    Register this node on startup.
+
+    1. Always self-registers in the embedded discovery registry.
+    2. If REGISTRY_URL is set in config, also POSTs to the standalone
+       UACP registry service so global discovery is possible.
+    """
+    # 1 — Embedded registry
+    registry.register(
+        id=config.SERVICE_ID,
+        skills=config.SERVICE_SKILLS,
+        version=config.SERVICE_VERSION,
+        endpoint=config.SERVICE_ENDPOINT,
+    )
+    print(f"[UACP] Self-registered in embedded registry: {config.SERVICE_ID}")
+
+    # 2 — External standalone registry (Phase 2)
+    if config.REGISTRY_URL:
+        import httpx
+        payload = {
+            "id": config.SERVICE_ID,
+            "skills": config.SERVICE_SKILLS,
+            "version": config.SERVICE_VERSION,
+            "endpoint": config.SERVICE_ENDPOINT,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.post(
+                    f"{config.REGISTRY_URL.rstrip('/')}/uacp/register",
+                    json=payload,
+                )
+                resp.raise_for_status()
+            print(f"[UACP] Registered with external registry at {config.REGISTRY_URL}")
+        except Exception as exc:
+            print(f"[UACP] Warning: external registry registration failed — {exc}")
+
 
 # ---------------------------------------------------------------------------
 # Entry point

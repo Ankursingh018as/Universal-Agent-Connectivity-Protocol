@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uacp.dev/spec/discovery.schema.json",
+  "title": "UACP Discovery",
+  "description": "Schema for the Phase 2 discovery endpoints — registration, lookup, and registry listing.",
+  "$defs": {
+    "RegistryEntry": {
+      "title": "RegistryEntry",
+      "description": "A single node stored in the discovery registry.",
+      "type": "object",
+      "required": ["id", "skills", "version", "endpoint", "registered_at"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "UACP identity URI of the registered service.",
+          "pattern": "^uacp:\\/\\/[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"
+        },
+        "skills": {
+          "type": "array",
+          "description": "Skills offered by the service.",
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "version": {
+          "type": "string",
+          "description": "UACP protocol version of the service."
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Base URL where the service is reachable.",
+          "format": "uri"
+        },
+        "registered_at": {
+          "type": "string",
+          "description": "ISO 8601 timestamp of when the node was registered.",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RegisterRequest": {
+      "title": "RegisterRequest",
+      "description": "Payload sent to register a node in the discovery registry.",
+      "type": "object",
+      "required": ["id", "skills", "endpoint"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "UACP identity URI of the registering service.",
+          "pattern": "^uacp:\\/\\/[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"
+        },
+        "skills": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "version": {
+          "type": "string",
+          "default": "1.0"
+        },
+        "endpoint": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RegisterResponse": {
+      "title": "RegisterResponse",
+      "description": "Response after a registration attempt.",
+      "type": "object",
+      "required": ["registered", "id", "message"],
+      "properties": {
+        "registered": { "type": "boolean" },
+        "id": { "type": "string" },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "UnregisterResponse": {
+      "title": "UnregisterResponse",
+      "description": "Response after an unregistration attempt.",
+      "type": "object",
+      "required": ["removed", "id", "message"],
+      "properties": {
+        "removed": { "type": "boolean" },
+        "id": { "type": "string" },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "FindResponse": {
+      "title": "FindResponse",
+      "description": "Response for skill-based discovery queries.",
+      "type": "object",
+      "required": ["skill", "matches"],
+      "properties": {
+        "skill": {
+          "type": "string",
+          "description": "The skill that was queried."
+        },
+        "matches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RegistryEntry" },
+          "description": "Nodes that declare the queried skill."
+        }
+      },
+      "additionalProperties": false
+    },
+    "RegistryListResponse": {
+      "title": "RegistryListResponse",
+      "description": "Full listing of all registered nodes.",
+      "type": "object",
+      "required": ["count", "nodes"],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RegistryEntry" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

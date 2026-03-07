@@ -147,17 +147,58 @@ Services describe what they can do through a structured capability schema. This 
 
 Agents discover other agents and services through a registry mechanism supporting skill-based queries.
 
-**Query:**
+**Register a node:**
 ```
-GET /find?skill=forecast
+POST /uacp/register
+```
+```json
+{
+  "id": "uacp://weather.service.001",
+  "skills": ["forecast", "temperature_lookup"],
+  "version": "1.0",
+  "endpoint": "http://weather-api.example.com:8000"
+}
 ```
 
 **Response:**
 ```json
-[
-  "uacp://weather.service.001",
-  "uacp://globalweather.api.102"
-]
+{
+  "registered": true,
+  "id": "uacp://weather.service.001",
+  "message": "Node registered successfully."
+}
+```
+
+**Discover by skill:**
+```
+GET /uacp/find?skill=forecast
+```
+
+**Response:**
+```json
+{
+  "skill": "forecast",
+  "matches": [
+    {
+      "id": "uacp://weather.service.001",
+      "skills": ["forecast", "temperature_lookup"],
+      "version": "1.0",
+      "endpoint": "http://weather-api.example.com:8000",
+      "registered_at": "2026-03-07T10:00:00Z"
+    }
+  ]
+}
+```
+
+**List all nodes:**
+```
+GET /uacp/registry
+```
+
+**Remove a node:**
+```
+DELETE /uacp/register?identity=uacp://weather.service.001
+```
 ```
 
 ---
@@ -209,11 +250,48 @@ This framework helps prevent interaction with malicious, compromised, or unrelia
 
 Every UACP-compatible system must expose the following endpoints:
 
+| Endpoint | Method | Purpose | Phase |
+|---|---|---|---|
+| `/.uacp/meta` | `GET` | Service metadata and capability declaration | 1 |
+| `/uacp/task` | `POST` | Task submission and execution | 1 |
+| `/uacp/verify` | `GET` | Identity and signature verification | 1 |
+| `/uacp/register` | `POST` | Register a node in the discovery registry | 2 |
+| `/uacp/register` | `DELETE` | Remove a node from the discovery registry | 2 |
+| `/uacp/find` | `GET` | Discover nodes by skill | 2 |
+| `/uacp/registry` | `GET` | List all registered nodes | 2 |
+
+---
+
+## Standalone Registry Service (Phase 2)
+
+In addition to the per-node embedded registry, Phase 2 ships a **dedicated registry service** (`registry/`) that can be deployed independently. This is the canonical reference for Layer 3 Discovery and registry-backed Layer 5 Verification at network scale.
+
+**Start the registry:**
+```bash
+cd registry
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 9000 --reload
+```
+
+**Registry runs on port 9000** (node server runs on 8000).
+
+**Connect a node to the registry:**
+
+Set `REGISTRY_URL = "http://localhost:9000"` in `server/config.py`.
+The node will auto-register with the external registry on startup.
+
+**Standalone registry endpoints:**
+
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/.uacp/meta` | `GET` | Service metadata and capability declaration |
-| `/uacp/task` | `POST` | Task submission and execution |
-| `/uacp/verify` | `GET` | Identity and signature verification |
+| `/` | `GET` | Registry health and node count |
+| `/uacp/register` | `POST` | Register a node |
+| `/uacp/unregister` | `DELETE` | Remove a node (`?identity=uacp://...`) |
+| `/uacp/find` | `GET` | Discover nodes by skill (`?skill=forecast`) |
+| `/uacp/nodes` | `GET` | List all registered nodes |
+| `/uacp/verify` | `GET` | Registry-backed identity verification |
+
+**Interactive docs:** `http://localhost:9000/docs`
 
 ---
 
@@ -263,14 +341,14 @@ This model enables distributed, multi-service problem-solving — coordinated by
 
 ## Current Status
 
-UACP is currently a **conceptual protocol proposal**.
+UACP has completed **Phase 1** (Protocol Draft) and **Phase 2** (Reference Registry Implementation).
 
-This repository serves as a foundation for:
+This repository includes:
 
-- Protocol design and specification
-- Reference implementations
-- Community discussion
-- Future standardization efforts
+- Protocol specification and JSON schemas (`spec/`)
+- Reference UACP node (`server/`) — implements all mandatory endpoints plus embedded discovery
+- Standalone registry service (`registry/`) — dedicated Layer 3 Discovery + Layer 5 registry-backed verification
+- Auto-registration: nodes register with both their embedded registry and an optional external registry on startup
 
 ---
 
@@ -278,8 +356,8 @@ This repository serves as a foundation for:
 
 | Phase | Description |
 |---|---|
-| **Phase 1** | Protocol Draft |
-| **Phase 2** | Reference Registry Implementation |
+| **Phase 1** | Protocol Draft — ✅ Complete |
+| **Phase 2** | Reference Registry Implementation — ✅ Complete |
 | **Phase 3** | Sample Agent Integration |
 | **Phase 4** | Multi-Agent Collaboration Demo |
 | **Phase 5** | Security and Trust Framework |

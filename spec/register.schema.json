@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uacp.dev/schemas/register",
+  "title": "UACP Registration Request",
+  "description": "Schema for POST /uacp/register — a node announcing itself to the UACP registry.",
+  "type": "object",
+  "required": ["id", "skills", "version", "endpoint"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique UACP identity URI for this node.",
+      "pattern": "^uacp:\\/\\/[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$",
+      "examples": ["uacp://weather.service.001"]
+    },
+    "skills": {
+      "type": "array",
+      "description": "List of skill names this node can execute.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "version": {
+      "type": "string",
+      "description": "Version string for this node's implementation.",
+      "minLength": 1,
+      "examples": ["1.0", "2.3.1"]
+    },
+    "endpoint": {
+      "type": "string",
+      "description": "Base HTTP URL where this node's UACP endpoints are reachable.",
+      "format": "uri",
+      "examples": ["http://localhost:8000", "https://agent.example.com"]
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional arbitrary key-value metadata about the node.",
+      "additionalProperties": true
+    }
+  }
+}

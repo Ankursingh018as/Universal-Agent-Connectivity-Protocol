@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uacp.dev/schemas/discover",
+  "title": "UACP Discovery Response",
+  "description": "Schema for GET /uacp/find?skill=<skill> — the registry returning matching nodes.",
+  "type": "object",
+  "required": ["skill", "matches", "count"],
+  "additionalProperties": false,
+  "properties": {
+    "skill": {
+      "type": "string",
+      "description": "The skill name that was queried.",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "matches": {
+      "type": "array",
+      "description": "List of registered nodes that provide the requested skill.",
+      "items": {
+        "$ref": "#/$defs/NodeEntry"
+      }
+    },
+    "count": {
+      "type": "integer",
+      "description": "Total number of matches returned.",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "NodeEntry": {
+      "type": "object",
+      "required": ["id", "endpoint", "skills", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "UACP identity URI of the node.",
+          "pattern": "^uacp:\\/\\/[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Base HTTP URL for the node.",
+          "format": "uri"
+        },
+        "skills": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "version": {
+          "type": "string"
+        },
+        "registered_at": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when the node registered.",
+          "format": "date-time"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    }
+  }
+}
