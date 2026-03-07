@@ -1,1 +1,325 @@
-# Universal-Agent-Connectivity-Protocol
+# UACP — Universal Agent Connectivity Protocol
+
+> **A proposed open protocol for standardized machine-to-machine communication between AI agents, APIs, services, and devices.**
+
+---
+
+## Overview
+
+The modern internet hosts millions of services exposed through APIs and web protocols. In parallel, AI agents are rapidly emerging as autonomous software entities capable of reasoning, planning, and executing complex tasks. Yet these agents operate in deeply fragmented ecosystems — unable to discover one another, incompatible in communication format, and dependent on bespoke integrations.
+
+**UACP (Universal Agent Connectivity Protocol)** defines a universal interoperability layer that enables intelligent agents to interact with other agents, existing APIs, web services, and distributed internet infrastructure through a standardized interface.
+
+UACP aims to support the emergence of an **Internet of AI Agents**.
+
+---
+
+## The Problem
+
+Current AI systems face four core limitations:
+
+| Problem | Description |
+|---|---|
+| **No agent discoverability** | Agents cannot locate or identify other agents on the network |
+| **Incompatible frameworks** | Different agent systems use conflicting communication formats |
+| **Human-centric APIs** | Existing services are designed for developers, not autonomous agents |
+| **No capability discovery** | There is no universal mechanism for machine intelligence to describe or query capabilities |
+
+As AI systems become increasingly autonomous, a new communication layer is required — one designed from the ground up for machine-to-machine interaction.
+
+---
+
+## What UACP Enables
+
+- Agent-to-agent communication
+- Agent-to-service interaction
+- Agent-to-API integration
+- Agent-to-device connectivity
+- Dynamic capability discovery
+- Distributed task orchestration
+
+---
+
+## Relationship to Existing Technologies
+
+UACP is **not a replacement** for HTTP, REST APIs, or MCP. It operates as an orchestration and discovery layer built on top of existing infrastructure.
+
+### HTTP and Web APIs
+
+Most internet services already expose functionality through REST or GraphQL APIs. UACP allows AI agents to **discover and interact with these APIs automatically** by wrapping them with standardized, machine-readable capability metadata.
+
+**Example:**
+
+An existing weather API exposes:
+```
+GET /weather?city=London
+```
+
+With UACP compatibility, the same service additionally provides:
+```
+GET /.uacp/meta
+```
+
+This enables agents to automatically understand how to use the service — no hardcoded integration required.
+
+---
+
+### Model Context Protocol (MCP)
+
+MCP is designed to connect language models with external tools and data sources. UACP complements MCP by operating at the **network-level coordination layer**.
+
+| Layer | Protocol | Focus |
+|---|---|---|
+| Tool integration | MCP | Model-to-tool communication |
+| Network coordination | UACP | Agent-to-agent discovery and orchestration |
+
+**Combined architecture:**
+
+```
+User
+ └─ AI Agent
+     └─ UACP          ← service discovery + inter-agent routing
+         └─ MCP        ← tool integration layer
+             └─ External tools and APIs
+```
+
+---
+
+### REST APIs
+
+UACP does not replace REST APIs. It provides a standardized interface that allows agents to **discover and use APIs dynamically**, adding:
+
+- API discoverability
+- Structured capability descriptions
+- Task abstraction
+
+This eliminates the need for hardcoded integrations and enables agents to adapt to new services at runtime.
+
+---
+
+## Core Architecture
+
+UACP defines five fundamental layers.
+
+---
+
+### Layer 1 — Identity
+
+Each UACP-compatible node exposes a unique identifier, enabling unambiguous addressing across the network.
+
+**Format:**
+```
+uacp://<name>.<type>.<scope>
+```
+
+**Examples:**
+```
+uacp://weather.service.001
+uacp://jarvis.agent.local
+uacp://research.agent.network
+```
+
+Identity can optionally be verified using public key cryptography.
+
+---
+
+### Layer 2 — Capability
+
+Services describe what they can do through a structured capability schema. This allows agents to locate compatible services programmatically.
+
+**Example capability declaration:**
+```json
+{
+  "id": "uacp://weather.service.001",
+  "skills": [
+    "weather_data",
+    "forecast",
+    "temperature_lookup"
+  ],
+  "version": "1.0",
+  "protocol": "uacp"
+}
+```
+
+---
+
+### Layer 3 — Discovery
+
+Agents discover other agents and services through a registry mechanism supporting skill-based queries.
+
+**Query:**
+```
+GET /find?skill=forecast
+```
+
+**Response:**
+```json
+[
+  "uacp://weather.service.001",
+  "uacp://globalweather.api.102"
+]
+```
+
+---
+
+### Layer 4 — Task Execution
+
+Agents communicate tasks through a standardized request/response interface.
+
+**Task request:**
+```
+POST /uacp/task
+```
+```json
+{
+  "task": "forecast",
+  "input": {
+    "city": "Tokyo"
+  }
+}
+```
+
+**Task response:**
+```json
+{
+  "status": "success",
+  "result": {
+    "temperature": "22C",
+    "condition": "clear"
+  }
+}
+```
+
+---
+
+### Layer 5 — Trust
+
+Machine-to-machine communication at scale requires robust trust mechanisms. UACP proposes the following approaches:
+
+- **Cryptographic signatures** — requests are signed with private keys and verifiable by recipients
+- **Registry verification** — services are validated against a trusted registry
+- **Domain ownership validation** — identity is tied to verifiable domain ownership
+- **Reputation scoring** — services accumulate trust scores based on reliability and behavior
+
+This framework helps prevent interaction with malicious, compromised, or unreliable services.
+
+---
+
+## Standard Endpoints
+
+Every UACP-compatible system must expose the following endpoints:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/.uacp/meta` | `GET` | Service metadata and capability declaration |
+| `/uacp/task` | `POST` | Task submission and execution |
+| `/uacp/verify` | `GET` | Identity and signature verification |
+
+---
+
+## Integration with Existing Infrastructure
+
+UACP is designed to wrap existing services without requiring rewrites. Developers add a **UACP compatibility layer** on top of existing APIs.
+
+**Compatible infrastructure includes:**
+
+- Cloud APIs
+- Search engines
+- Payment gateways
+- IoT devices
+- Databases
+- Web automation systems
+
+---
+
+## Example Workflow
+
+**User prompt:** *"Find the best hotels in Jaipur and check tomorrow's weather."*
+
+**Execution:**
+
+```
+1. Agent queries UACP registry → finds travel services
+2. Agent queries UACP registry → finds weather services
+3. Agent dispatches tasks to both services in parallel
+4. Responses are aggregated and resolved
+5. Agent returns a unified, structured answer to the user
+```
+
+This model enables distributed, multi-service problem-solving — coordinated by the agent, not pre-programmed by a developer.
+
+---
+
+## Potential Applications
+
+- Multi-agent collaboration networks
+- AI service marketplaces
+- Automated research and analysis systems
+- Distributed AI assistants
+- IoT intelligence networks
+- Autonomous internet services
+
+---
+
+## Current Status
+
+UACP is currently a **conceptual protocol proposal**.
+
+This repository serves as a foundation for:
+
+- Protocol design and specification
+- Reference implementations
+- Community discussion
+- Future standardization efforts
+
+---
+
+## Roadmap
+
+| Phase | Description |
+|---|---|
+| **Phase 1** | Protocol Draft |
+| **Phase 2** | Reference Registry Implementation |
+| **Phase 3** | Sample Agent Integration |
+| **Phase 4** | Multi-Agent Collaboration Demo |
+| **Phase 5** | Security and Trust Framework |
+| **Phase 6** | Decentralized Discovery Network |
+
+---
+
+## Contributing
+
+Contributions are welcome from developers and researchers working in:
+
+- AI agent systems
+- Distributed systems
+- Machine-to-machine communication
+- Internet-scale protocol design
+
+**Open contribution areas:**
+
+- Protocol specification improvements
+- Security and trust models
+- Reference implementations
+- Distributed registry design
+- Agent marketplace concepts
+
+---
+
+## Author
+
+**Ankur Singh**
+Concept proposed: March 2026
+
+---
+
+## License
+
+Copyright 2026 Ankur Singh
+
+Licensed under the **Apache License, Version 2.0**. You may not use this project except in compliance with the License.
+
+See the [LICENSE](./LICENSE) file for the full license text, or visit:
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software and specifications distributed under this License are distributed on an **AS IS BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND**, either express or implied.
