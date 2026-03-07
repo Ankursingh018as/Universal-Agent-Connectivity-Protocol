@@ -397,9 +397,109 @@ cd agent && python agent.py
 
 ---
 
+## Integration Bridges
+
+UACP provides bridge adapters that connect to existing ecosystems — MCP, REST APIs, and websites — so agents can interact with any service on the internet.
+
+### MCP-UACP Bridge
+
+Exposes all UACP-discovered skills as MCP tools. Any MCP-compatible LLM (Claude, GPT, etc.) can use UACP services transparently.
+
+```
+LLM ←→ MCP Protocol ←→ [Bridge] ←→ UACP Registry ←→ UACP Services
+```
+
+**Usage (stdio — for Claude Desktop / VS Code):**
+```bash
+python bridges/mcp_bridge.py --registry http://localhost:8000
+```
+
+**Usage (HTTP demo):**
+```bash
+python bridges/mcp_bridge.py --http --port 5000
+```
+
+### REST API Adapter
+
+Wraps any REST API as a UACP node. Define routes in a JSON config or use built-in examples.
+
+```bash
+# Built-in jsonplaceholder example
+python bridges/rest_adapter.py --example jsonplaceholder --port 8010
+
+# Built-in GitHub API example
+python bridges/rest_adapter.py --example github --port 8010
+
+# Custom config
+python bridges/rest_adapter.py --config my_api.json --port 8010
+```
+
+**Config format:**
+```json
+{
+    "name": "my-api",
+    "base_url": "https://api.example.com",
+    "headers": {"Authorization": "Bearer TOKEN"},
+    "routes": [
+        {"skill": "get_item", "method": "GET", "path": "/items/{id}"},
+        {"skill": "create_item", "method": "POST", "path": "/items"}
+    ]
+}
+```
+
+Each route becomes a UACP skill, auto-registered with the registry.
+
+### Website Interaction Service
+
+A UACP node that enables agents to interact with any website on the internet.
+
+| Skill | Description |
+|---|---|
+| `fetch_page` | Fetch a webpage and return HTML |
+| `extract_text` | Extract clean text from a webpage |
+| `extract_links` | Extract all links from a webpage |
+| `search_web` | Search the web via DuckDuckGo |
+| `fill_form` | Submit form data (POST) to a URL |
+| `check_status` | Check if a website is up |
+
+```bash
+python bridges/web_service.py --port 8020
+```
+
+**Example — agent searches the web:**
+```json
+POST /uacp/task
+{
+    "task": "search_web",
+    "input": {"query": "best hotels in Jaipur", "limit": 5}
+}
+```
+
+**Example — agent reads a webpage:**
+```json
+POST /uacp/task
+{
+    "task": "extract_text",
+    "input": {"url": "https://example.com", "max_length": 5000}
+}
+```
+
+### Bridges Demo
+
+Run all integration bridges end-to-end:
+
+```bash
+cd bridges
+python run_bridges_demo.py
+```
+
+This starts the registry, REST adapter, web service, and MCP bridge, then tests all skills.
+
+---
+
 ## Current Status
 
-UACP has completed **Phase 1** (Protocol Draft), **Phase 2** (Reference Registry), and **Phase 3** (Agent Integration).
+UACP has completed **Phase 1** (Protocol Draft), **Phase 2** (Reference Registry), **Phase 3** (Agent Integration), and **Integration Bridges**.
 
 This repository includes:
 
@@ -409,6 +509,7 @@ This repository includes:
 - Sample services (`samples/`) — weather and math UACP nodes
 - Autonomous agent (`agent/`) — discovers, verifies, and dispatches tasks via UACP
 - UACP client library (`agent/uacp_client.py`) — reusable async Python client
+- Integration bridges (`bridges/`) — MCP bridge, REST adapter, website interaction
 - Full documentation (`docs/`) — whitepaper, specification, architecture
 
 ---
@@ -420,6 +521,7 @@ This repository includes:
 | **Phase 1** | Protocol Draft — ✅ Complete |
 | **Phase 2** | Reference Registry Implementation — ✅ Complete |
 | **Phase 3** | Sample Agent Integration — ✅ Complete |
+| **Bridges** | Integration Adapters (MCP, REST, Web) — ✅ Complete |
 | **Phase 4** | Multi-Agent Collaboration Demo |
 | **Phase 5** | Security and Trust Framework |
 | **Phase 6** | Decentralized Discovery Network |
