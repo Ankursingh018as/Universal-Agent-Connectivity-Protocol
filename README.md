@@ -395,6 +395,45 @@ cd agent && python agent.py
 - `UACPClient(endpoint)` — talk to any UACP node (meta, task, verify)
 - `RegistryClient(endpoint)` — talk to a registry (register, find, list, verify)
 
+### LLM-Powered Agent (Groq, OpenAI, Ollama)
+
+`agent/llm_agent.py` connects **real LLMs** to UACP services. The LLM autonomously discovers tools, decides which to call, and processes results.
+
+**Supported providers:**
+
+| Provider | Model | API Key Env Var |
+|---|---|---|
+| Groq Cloud | llama-3.3-70b-versatile | `GROQ_API_KEY` |
+| OpenAI | gpt-4o-mini | `OPENAI_API_KEY` |
+| Ollama (local) | llama3.1 | (none needed) |
+| Together AI | Llama-3-70b | `TOGETHER_API_KEY` |
+| OpenRouter | llama-3.3-70b-instruct | `OPENROUTER_API_KEY` |
+
+**Quick start with Groq (free):**
+```bash
+# Get a free key at https://console.groq.com/keys
+set GROQ_API_KEY=gsk_your_key_here
+
+# Run the full demo (starts services + sends queries through LLM)
+cd agent
+python run_llm_demo.py --provider groq --verbose
+
+# Interactive mode
+python llm_agent.py --provider groq
+
+# Single query
+python llm_agent.py --provider groq --query "What is the weather in Tokyo?"
+```
+
+**How it works:**
+```
+User Query → LLM (Groq/OpenAI) → Tool calls → UACP Registry → UACP Services
+                                                                    ↓
+User ← Natural language answer ← LLM ← Tool results ← UACP Task Response
+```
+
+The LLM sees all UACP skills as function tools and autonomously decides which to call.
+
 ---
 
 ## Integration Bridges

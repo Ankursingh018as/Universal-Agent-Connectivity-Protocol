@@ -1,0 +1,384 @@
+"""
+UACP LLM Agent — Connects real LLMs (Groq, OpenAI, Ollama, etc.) to UACP services.
+
+This agent:
+  1. Discovers all UACP skills from the registry
+  2. Converts them into LLM tool/function definitions
+  3. Sends user queries to the LLM with available tools
+  4. Executes tool calls by dispatching UACP tasks
+  5. Returns the LLM's final answer
+
+Supports any OpenAI-compatible API endpoint:
+  - Groq Cloud    (GROQ_API_KEY)
+  - OpenAI        (OPENAI_API_KEY)
+  - Ollama        (local, no key)
+  - Together AI   (TOGETHER_API_KEY)
+  - Any OpenAI-compatible endpoint
+
+Usage:
+    # Set your API key
+    set GROQ_API_KEY=gsk_xxxx
+
+    # Interactive mode (Groq)
+    python llm_agent.py --provider groq
+
+    # Single query
+    python llm_agent.py --provider groq --query "What's the weather in Tokyo?"
+
+    # With OpenAI
+    python llm_agent.py --provider openai --query "Calculate 42 * 17"
+
+    # With local Ollama
+    python llm_agent.py --provider ollama --query "Search the web for UACP protocol"
+"""
+import asyncio
+import json
+import os
+import sys
+from typing import Any
+
+import httpx
+
+# Add parent dirs for imports
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(SCRIPT_DIR)
+sys.path.insert(0, SCRIPT_DIR)
+
+from uacp_client import RegistryClient, UACPClient
+
+# ---------------------------------------------------------------------------
+# Provider configurations
+# ---------------------------------------------------------------------------
+
+PROVIDERS = {
+    "groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "env_key": "GROQ_API_KEY",
+        "default_model": "llama-3.3-70b-versatile",
+    },
+    "openai": {
+        "base_url": "https://api.openai.com/v1",
+        "env_key": "OPENAI_API_KEY",
+        "default_model": "gpt-4o-mini",
+    },
+    "ollama": {
+        "base_url": "http://localhost:11434/v1",
+        "env_key": "",
+        "default_model": "llama3.1",
+    },
+    "together": {
+        "base_url": "https://api.together.xyz/v1",
+        "env_key": "TOGETHER_API_KEY",
+        "default_model": "meta-llama/Llama-3-70b-chat-hf",
+    },
+    "openrouter": {
+        "base_url": "https://openrouter.ai/api/v1",
+        "env_key": "OPENROUTER_API_KEY",
+        "default_model": "meta-llama/llama-3.3-70b-instruct",
+    },
+}
+
+# ---------------------------------------------------------------------------
+# UACP → LLM tool conversion
+# ---------------------------------------------------------------------------
+
+SKILL_DESCRIPTIONS = {
+    "echo": "Echo back the input message. Parameters: {message: string}",
+    "ping": "Ping the service. Parameters: none",
+    "info": "Get service info. Parameters: none",
+    "forecast": "Get weather forecast for a city. Parameters: {city: string}",
+    "temperature_lookup": "Get current temperature for a city. Parameters: {city: string}",
+    "calculate": "Calculate a math expression. Parameters: {operation: '+'/'-'/'*'/'/'/'**'/'sqrt', a: number, b: number (optional for sqrt)}",
+    "convert_units": "Convert between units. Parameters: {value: number, from_unit: string, to_unit: string}. Supported: celsius/fahrenheit, km/miles, kg/lbs, meters/feet",
+    "fetch_page": "Fetch a webpage and return HTML. Parameters: {url: string, max_length?: number}",
+    "extract_text": "Extract clean text from a webpage. Parameters: {url: string, max_length?: number}",
+    "extract_links": "Extract all links from a webpage. Parameters: {url: string, filter?: string, limit?: number}",
+    "search_web": "Search the web. Parameters: {query: string, limit?: number}",
+    "fill_form": "Submit form data to a URL. Parameters: {url: string, data: object, content_type?: 'form'|'json'}",
+    "check_status": "Check if a website is up. Parameters: {url: string}",
+    "get_post": "Get a blog post by ID. Parameters: {id: string}",
+    "list_posts": "List all blog posts. Parameters: none",
+    "get_user": "Get a user by ID. Parameters: {id: string}",
+    "list_users": "List all users. Parameters: none",
+    "get_comments": "Get comments for a post. Parameters: {postId: string}",
+    "github_user": "Get GitHub user profile. Parameters: {username: string}",
+    "github_repos": "List GitHub user repos. Parameters: {username: string}",
+}
+
+
+def skill_to_tool(skill: str, providers: list[dict]) -> dict[str, Any]:
+    """Convert a UACP skill into an OpenAI-compatible tool definition."""
+    description = SKILL_DESCRIPTIONS.get(
+        skill,
+        f"UACP skill '{skill}'. Send a JSON object with the required parameters.",
+    )
+    provider_ids = [p["id"] for p in providers]
+
+    return {
+        "type": "function",
+        "function": {
+            "name": f"uacp_{skill}",
+            "description": f"{description} (UACP providers: {', '.join(provider_ids)})",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "params": {
+                        "type": "object",
+                        "description": "Parameters to pass to the UACP skill.",
+                    },
+                },
+                "required": ["params"],
+            },
+        },
+    }
+
+
+async def discover_tools(registry_url: str) -> tuple[list[dict], dict[str, list[dict]]]:
+    """
+    Query UACP registry and return:
+      - List of OpenAI-format tool definitions
+      - Mapping of skill_name → provider nodes
+    """
+    registry = RegistryClient(registry_url)
+    nodes = await registry.list_nodes()
+
+    skill_map: dict[str, list[dict]] = {}
+    for node in nodes:
+        for skill in node.get("skills", []):
+            skill_map.setdefault(skill, []).append(node)
+
+    tools = [skill_to_tool(skill, providers) for skill, providers in skill_map.items()]
+    return tools, skill_map
+
+
+# ---------------------------------------------------------------------------
+# UACP tool execution
+# ---------------------------------------------------------------------------
+
+async def execute_uacp_tool(
+    tool_name: str,
+    arguments: dict[str, Any],
+    skill_map: dict[str, list[dict]],
+) -> str:
+    """Execute a UACP tool call and return the result as a string."""
+    # Strip uacp_ prefix
+    if not tool_name.startswith("uacp_"):
+        return json.dumps({"error": f"Unknown tool: {tool_name}"})
+
+    skill = tool_name[len("uacp_"):]
+    params = arguments.get("params", {})
+
+    # Find a provider
+    providers = skill_map.get(skill, [])
+    if not providers:
+        return json.dumps({"error": f"No UACP service found for skill '{skill}'"})
+
+    endpoint = providers[0]["endpoint"]
+    client = UACPClient(endpoint, timeout=30.0)
+
+    try:
+        result = await client.task(skill, params)
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        return json.dumps({"error": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# LLM chat with tool use loop
+# ---------------------------------------------------------------------------
+
+SYSTEM_PROMPT = """You are a helpful AI assistant connected to the UACP (Universal Agent Connectivity Protocol) network.
+You have access to various tools that let you:
+- Check weather and temperatures for cities
+- Do math calculations and unit conversions  
+- Search the web and extract content from websites
+- Interact with REST APIs
+
+When the user asks something, use the available tools to get real data. Always use tools when relevant rather than making up information.
+After getting tool results, provide a clear, natural-language answer to the user."""
+
+
+async def chat_with_llm(
+    query: str,
+    provider_name: str,
+    model: str | None,
+    registry_url: str,
+    api_key: str | None = None,
+    verbose: bool = False,
+) -> str:
+    """
+    Send a user query to the LLM with UACP tools, execute any tool calls,
+    and return the final response.
+    """
+    provider = PROVIDERS.get(provider_name)
+    if not provider:
+        return f"Unknown provider: {provider_name}. Available: {list(PROVIDERS.keys())}"
+
+    base_url = provider["base_url"]
+    model = model or provider["default_model"]
+
+    # Resolve API key
+    if not api_key:
+        env_key = provider["env_key"]
+        if env_key:
+            api_key = os.environ.get(env_key, "")
+        if not api_key and provider_name != "ollama":
+            return f"API key not set. Set {provider['env_key']} environment variable."
+
+    # Discover UACP tools
+    if verbose:
+        print("  [Agent] Discovering UACP tools from registry...")
+    tools, skill_map = await discover_tools(registry_url)
+
+    if verbose:
+        print(f"  [Agent] Found {len(tools)} tools: {[t['function']['name'] for t in tools]}")
+
+    # Build messages
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": query},
+    ]
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    # Tool use loop (max 5 rounds to avoid infinite loops)
+    for round_num in range(5):
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.1,
+        }
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+
+        if verbose:
+            print(f"  [Agent] Calling LLM (round {round_num + 1})...")
+
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            resp = await http.post(
+                f"{base_url}/chat/completions",
+                json=payload,
+                headers=headers,
+            )
+
+        if resp.status_code != 200:
+            error_text = resp.text[:500]
+            return f"LLM API error ({resp.status_code}): {error_text}"
+
+        data = resp.json()
+        choice = data["choices"][0]
+        message = choice["message"]
+
+        # Check if model wants to call tools
+        tool_calls = message.get("tool_calls")
+
+        if not tool_calls:
+            # Model is done — return the final text
+            return message.get("content", "(no response)")
+
+        # Execute all tool calls
+        messages.append(message)  # append assistant message with tool_calls
+
+        for tc in tool_calls:
+            fn = tc["function"]
+            tool_name = fn["name"]
+            try:
+                args = json.loads(fn["arguments"])
+            except json.JSONDecodeError:
+                args = {"params": {}}
+
+            if verbose:
+                print(f"  [Agent] Tool call: {tool_name}({json.dumps(args, indent=2)})")
+
+            result_str = await execute_uacp_tool(tool_name, args, skill_map)
+
+            if verbose:
+                result_preview = result_str[:200]
+                print(f"  [Agent] Tool result: {result_preview}...")
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": result_str,
+            })
+
+    return "(Agent reached maximum tool call rounds)"
+
+
+# ---------------------------------------------------------------------------
+# Interactive REPL
+# ---------------------------------------------------------------------------
+
+async def interactive_mode(
+    provider_name: str,
+    model: str | None,
+    registry_url: str,
+    api_key: str | None,
+    verbose: bool,
+) -> None:
+    print("=" * 60)
+    print("  UACP LLM Agent — Interactive Mode")
+    print(f"  Provider: {provider_name} | Model: {model or PROVIDERS[provider_name]['default_model']}")
+    print(f"  Registry: {registry_url}")
+    print("=" * 60)
+
+    # Show available tools
+    tools, _ = await discover_tools(registry_url)
+    print(f"\n  {len(tools)} UACP tools available:")
+    for t in tools:
+        print(f"    • {t['function']['name']}")
+    print(f"\n  Type your questions (or 'quit' to exit)\n")
+
+    while True:
+        try:
+            query = input("You > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nBye!")
+            break
+
+        if not query:
+            continue
+        if query.lower() in ("quit", "exit", "q"):
+            print("Bye!")
+            break
+
+        print()
+        answer = await chat_with_llm(query, provider_name, model, registry_url, api_key, verbose)
+        print(f"Agent > {answer}\n")
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="UACP LLM Agent — connects real LLMs to UACP services")
+    parser.add_argument("--provider", default="groq", choices=list(PROVIDERS.keys()),
+                        help="LLM provider (default: groq)")
+    parser.add_argument("--model", type=str, default=None, help="Model name (uses provider default if unset)")
+    parser.add_argument("--api-key", type=str, default=None, help="API key (or set via env var)")
+    parser.add_argument("--registry", default="http://localhost:8000", help="UACP registry URL")
+    parser.add_argument("--query", type=str, default=None, help="Single query (skips interactive mode)")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Show tool call details")
+    args = parser.parse_args()
+
+    if args.query:
+        answer = asyncio.run(chat_with_llm(
+            args.query, args.provider, args.model,
+            args.registry, args.api_key, args.verbose,
+        ))
+        print(answer)
+    else:
+        asyncio.run(interactive_mode(
+            args.provider, args.model, args.registry,
+            args.api_key, args.verbose,
+        ))
+
+
+if __name__ == "__main__":
+    main()
