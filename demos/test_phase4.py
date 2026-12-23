@@ -53,9 +53,10 @@ async def wait_for(url: str, retries: int = 25, delay: float = 0.5) -> bool:
 async def register(sid: str, ep: str, skills: list[str]):
     import httpx
     async with httpx.AsyncClient(timeout=5.0) as c:
-        await c.post(f"{REGISTRY_URL}/uacp/register", json={
+        response = await c.post(f"{REGISTRY_URL}/uacp/register", json={
             "id": sid, "endpoint": ep, "skills": skills,
         })
+        response.raise_for_status()
 
 
 passed = 0
@@ -71,7 +72,7 @@ def check(name: str, condition: bool, detail: str = ""):
         print(f"  [FAIL] {name} — {detail}")
 
 
-async def main():
+async def main() -> int:
     global passed, failed
     processes = []
 
@@ -96,7 +97,7 @@ async def main():
             ok = await wait_for(f"http://localhost:{port}/")
             if not ok:
                 print(f"  FATAL: {mod} on port {port} failed to start!")
-                return
+                return 1
 
         print("  All services online.\n")
 
@@ -170,6 +171,8 @@ async def main():
         print(f"  Results: {passed} passed, {failed} failed out of {passed + failed}")
         print(f"{'=' * 50}\n")
 
+        return int(failed > 0)
+
     finally:
         for p in processes:
             p.terminate()
@@ -178,4 +181,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))
